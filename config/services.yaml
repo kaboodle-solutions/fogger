@@ -78,7 +78,11 @@ services:
   App\Fogger\Mask\FakerMask:
     arguments:
     - '@app.fogger.faker_generator'
-
+  
+  App\Fogger\Mask\FakerUnstoredMask:
+    arguments:
+    - '@app.fogger.faker_generator'
+  
   App\Fogger\Refine\RefineExecutor:
     arguments:
     - '@doctrine.dbal.target_connection'
