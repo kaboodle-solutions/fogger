@@ -74,6 +74,7 @@ services:
   app.fogger.faker_generator:
     class: Faker\Factory
     factory: ['Faker\Factory', create]
+    arguments: ['%faker_locale%']
 
   App\Fogger\Mask\FakerMask:
     arguments:
