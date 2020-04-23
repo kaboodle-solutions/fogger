@@ -28,6 +28,7 @@ class SchemaManipulator
         $sourceTables = $this->sourceSchema->listTables();
         /** @var DBAL\Table $table */
         foreach ($sourceTables as $table) {
+            $primary = NULL;
             foreach ($table->getColumns() as $column) {
                 $column->setAutoincrement(false);
             }
@@ -35,6 +36,9 @@ class SchemaManipulator
                 $table->removeForeignKey($fk->getName());
             }
             foreach ($table->getIndexes() as $index) {
+                if ($index->getName() == "PRIMARY") {
+                    $primary = $index;
+                }
                 $table->dropIndex($index->getName());
             }
             if (!$table->hasOption('collate')) {
@@ -44,19 +48,24 @@ class SchemaManipulator
                 );
             }
             $this->targetSchema->createTable($table);
+            if ($primary !== NULL) {
+                $this->targetSchema->createIndex($primary, $table->getName());
+            }
         }
     }
 
     private function recreateIndexesOnTable(DBAL\Table $table)
     {
         foreach ($table->getIndexes() as $index) {
-            echo(sprintf(
-                "  - %s's index %s on %s\n",
-                $table->getName(),
-                $index->getName(),
-                implode(', ', $index->getColumns())
-            ));
-            $this->targetSchema->createIndex($index, $table->getName());
+            if ($index->getName() != "PRIMARY") {
+                echo(sprintf(
+                    "  - %s's index %s on %s\n",
+                    $table->getName(),
+                    $index->getName(),
+                    implode(', ', $index->getColumns())
+                ));
+                $this->targetSchema->createIndex($index, $table->getName());
+            }
         }
         /** @var DBAL\Column $column */
         foreach ($table->getColumns() as $column) {
