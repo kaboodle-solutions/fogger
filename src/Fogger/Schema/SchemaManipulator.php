@@ -29,8 +29,13 @@ class SchemaManipulator
         /** @var DBAL\Table $table */
         foreach ($sourceTables as $table) {
             $primary = NULL;
+            $auto_increments = NULL;
             foreach ($table->getColumns() as $column) {
-                $column->setAutoincrement(false);
+                if ($column->getAutoincrement()) {
+                    $auto_increments[] = clone $column;
+                    $column->setAutoincrement(false);
+
+                }
             }
             foreach ($table->getForeignKeys() as $fk) {
                 $table->removeForeignKey($fk->getName());
@@ -51,6 +56,12 @@ class SchemaManipulator
             if ($primary !== NULL) {
                 $this->targetSchema->createIndex($primary, $table->getName());
             }
+            /** @var DBAL\Column $column */
+            foreach ($auto_increments as $column) {
+                $this->targetSchema->alterTable(
+                    new DBAL\TableDiff($table->getName(), [], [new DBAL\ColumnDiff($column->getName(), $column)])
+                );
+            }
         }
     }
 
@@ -65,14 +76,6 @@ class SchemaManipulator
                     implode(', ', $index->getColumns())
                 ));
                 $this->targetSchema->createIndex($index, $table->getName());
-            }
-        }
-        /** @var DBAL\Column $column */
-        foreach ($table->getColumns() as $column) {
-            if ($column->getAutoincrement()) {
-                $this->targetSchema->alterTable(
-                    new DBAL\TableDiff($table->getName(), [], [new DBAL\ColumnDiff($column->getName(), $column)])
-                );
             }
         }
     }
