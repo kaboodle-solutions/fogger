@@ -13,9 +13,12 @@ class SchemaManipulator
 
     private $targetSchema;
 
+    private $targetConnection;
+
     public function __construct(Connection $source, Connection $target)
     {
         $this->sourceConnection = $source;
+        $this->targetConnection = $target;
         $this->sourceSchema = $source->getSchemaManager();
         $this->targetSchema = $target->getSchemaManager();
     }
@@ -67,6 +70,7 @@ class SchemaManipulator
 
     private function recreateIndexesOnTable(DBAL\Table $table)
     {
+        $indexes = [];
         foreach ($table->getIndexes() as $index) {
             if ($index->getName() != "PRIMARY") {
                 echo(sprintf(
@@ -75,9 +79,13 @@ class SchemaManipulator
                     $index->getName(),
                     implode(', ', $index->getColumns())
                 ));
-                $this->targetSchema->createIndex($index, $table->getName());
+                $indexes[$index->getName()] = $index;
             }
+
         }
+        $this->targetSchema->alterTable(
+            new DBAL\TableDiff($table->getName(), [], [], [], $indexes)
+        );
     }
 
     private function recreateForeignKeysOnTable(DBAL\Table $table)
