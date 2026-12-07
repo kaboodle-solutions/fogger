@@ -1,7 +1,12 @@
-FROM php:7.2.3
+# Index digest not on dockerhub but
+#  docker buildx imagetools inspect php:7.2.34
+# shows this index and platform image digests
+FROM php:7.2.34@sha256:42ffbc0798e4449bbd1e14fc4dcb87774aa1ad1900a09ef6a965bc0880aa2161
 
-# Stretch moved to archive server fix - https://lists.debian.org/debian-devel-announce/2023/03/msg00006.html
-RUN echo "deb http://archive.debian.org/debian stretch main" > /etc/apt/sources.list
+# Buster moved to archive server - php:7.2 (7.2.34) is based on Debian buster
+RUN echo "deb http://archive.debian.org/debian buster main" > /etc/apt/sources.list \
+    && echo "deb http://archive.debian.org/debian-security buster/updates main" >> /etc/apt/sources.list \
+    && rm -f /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources
 
 # Install PHP extensions deps
 RUN apt-get update \
@@ -31,7 +36,7 @@ RUN apt-get update \
 
 RUN apt-get install -y curl gnupg2 apt-transport-https && \
     curl https://packages.microsoft.com/keys/microsoft.asc | apt-key add - && \
-    curl https://packages.microsoft.com/config/debian/9/prod.list > /etc/apt/sources.list.d/mssql-release.list && \
+    curl https://packages.microsoft.com/config/debian/10/prod.list > /etc/apt/sources.list.d/mssql-release.list && \
     apt-get -y update && \
     export ACCEPT_EULA=Y && apt-get -y install msodbcsql17 mssql-tools
 
