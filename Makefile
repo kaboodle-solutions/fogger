@@ -39,7 +39,7 @@ test-mysql:
 test-postgres:
 	${DOCKER_COMPOSE_TEST_POSTGRES} up -d --scale=worker=0
 	sleep 16
-	${DOCKER_COMPOSE_TEST_POSTGRES} run --rm --entrypoint="php" app vendor/bin/behat --format=progress
+	${DOCKER_COMPOSE_TEST_POSTGRES} run --rm --entrypoint="php" app vendor/bin/behat --format=progress --tags="~@mysql"
 	${DOCKER_COMPOSE_TEST_POSTGRES} run --rm --entrypoint="php" app vendor/bin/phpspec run
 	${DOCKER_COMPOSE} up -d --remove-orphans
 

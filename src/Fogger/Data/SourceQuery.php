@@ -49,7 +49,7 @@ class SourceQuery
 
         if (count($keys)) {
             $query
-                ->where($query->expr()->in($table->getSortBy(), ':keys'))
+                ->where($query->expr()->in($this->source->quoteIdentifier($table->getSortBy()), ':keys'))
                 ->setParameter('keys', $keys, Connection::PARAM_STR_ARRAY);
 
             return $query;

@@ -33,9 +33,9 @@ class MysqlInfileWriter implements ChunkWriterInterface
         file_put_contents($filename, implode("\n", $inserts));
         $this->target->exec(
             sprintf(
-                "LOAD DATA LOCAL INFILE '%s' INTO TABLE %s",
-                $filename,
-                $table
+                "LOAD DATA LOCAL INFILE %s INTO TABLE %s",
+                $this->target->quote($filename),
+                $this->target->quoteIdentifier($table)
             ).
             " FIELDS TERMINATED BY ',' ENCLOSED BY '\'' LINES TERMINATED BY '\n' STARTING BY ''"
         );

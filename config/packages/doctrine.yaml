@@ -9,6 +9,11 @@ parameters:
     env(REDIS_URL): 'redis://redis'
     env(REDIS_MESSAGE_URL): 'redis://redis'
     env(FAKER_LOCALE): 'en_GB'
+    # mapping_types forces DoctrineBundle to detect the platform when the connection is created
+    # (including during cache:clear at image build time, with no database). Setting the server
+    # version avoids connecting. Override these when pointing at other servers, e.g. Postgres.
+    env(SOURCE_SERVER_VERSION): '8.4'
+    env(TARGET_SERVER_VERSION): '8.0'
     charset: '%env(CHARSET)%'
     collate: '%env(COLLATE)%'
     faker_locale: '%env(FAKER_LOCALE)%'
@@ -23,15 +28,23 @@ doctrine:
         connections:
             source:
                 url: '%env(resolve:SOURCE_DATABASE_URL)%'
+                server_version: '%env(SOURCE_SERVER_VERSION)%'
+                mapping_types:
+                    enum: string
+                    set: string
                 options:
                     !php/const PDO::MYSQL_ATTR_USE_BUFFERED_QUERY: 0
                     charset: '%env(resolve:CHARSET)%'
                     collate: '%env(resolve:COLLATE)%'
                     !php/const PDO::MYSQL_ATTR_INIT_COMMAND: '%env(resolve:MYSQL_ATTR_INIT_COMMAND)%'
             target:
+                mapping_types:
+                    enum: string
+                    set: string
                 options:
                     !php/const PDO::MYSQL_ATTR_LOCAL_INFILE: 1
                     charset: '%env(resolve:CHARSET)%'
                     collate: '%env(resolve:COLLATE)%'
                     !php/const PDO::MYSQL_ATTR_INIT_COMMAND: '%env(resolve:MYSQL_ATTR_INIT_COMMAND)%'
                 url: '%env(resolve:TARGET_DATABASE_URL)%'
+                server_version: '%env(TARGET_SERVER_VERSION)%'

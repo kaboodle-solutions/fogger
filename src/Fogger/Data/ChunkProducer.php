@@ -38,31 +38,21 @@ class ChunkProducer
         }
         
         $query = $this->sourceQuery->getAllKeysQuery($table);
-        $query = $query->orderBy($table->getSortBy());
+        $query = $query->orderBy($query->getConnection()->quoteIdentifier($table->getSortBy()));
         $result = $query->execute();
 
-        $counter = 0;
+        // Keys arrive sorted. A chunk is closed once it holds chunk-size keys, but never between
+        // two equal keys: chunks are fetched with "sortBy IN (keys)", so splitting a repeated
+        // key across chunks would copy its rows twice.
         $keys = [];
-
-        while (($key = $result->fetchColumn()) !== False) {
-            $keys[] = $key;
-            $counter++;
-            
-            if (0 === $counter % $table->getChunkSize()) {
-                $last_key = null;
-
+        while (($key = $result->fetchColumn()) !== false) {
+            if (count($keys) >= $table->getChunkSize() && $key !== end($keys)) {
                 $this->chunkCache->pushMessage($table, $keys);
-
-                do {
-                    $last_key = $key;
-                    $key = $result->fetchColumn();
-                } while ($last_key === $key);
-
                 $keys = [];
-                $keys[] = $key;
             }
+            $keys[] = $key;
         }
-        if (0 !== $counter % $table->getChunkSize()) {
+        if ($keys) {
             $this->chunkCache->pushMessage($table, $keys);
         }
     }

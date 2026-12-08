@@ -40,7 +40,7 @@ abstract class AbstratctHeadOrTailSubset extends AbstractSubset
         $findOffsetId
             ->select($this->source->quoteIdentifier($table->getSortBy()))
             ->from($this->source->quoteIdentifier($table->getName()))
-            ->addOrderBy($table->getSortBy(), $reverse ? Criteria::DESC : Criteria::ASC)
+            ->addOrderBy($this->source->quoteIdentifier($table->getSortBy()), $reverse ? Criteria::DESC : Criteria::ASC)
             ->setFirstResult($options['length'] - 1)
             ->setMaxResults(1);
 
