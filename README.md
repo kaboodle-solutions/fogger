@@ -99,6 +99,14 @@ For the clarity and readability of the config files, all the tables that will no
     
     `email: { maskStrategy: "starify", options: { }`
 
+* echo - will save the given text instead of data (null values stay null; unlike the other masks, empty strings are replaced too). The `text` option is required; without it the chunk fails with `Mask echo requires option "text" to be set`
+    
+    `notes: { maskStrategy: "echo", options: { text: "redacted" } }`
+
+* jsonwhitelist - for columns holding a JSON object, keeps only the fields listed in `whitelist` and removes the rest. The JSON type is kept: an object with no matching fields becomes `{}`, a JSON list becomes `[]`. Null and empty values stay as they are. Invalid JSON or a JSON scalar (e.g. `"text"`, `5`) fails the chunk with an error; the error does not include the value
+    
+    `settings: { maskStrategy: "jsonwhitelist", options: { whitelist: ["theme", "language"] } }`
+
 * faker - will use a marvelous [faker](https://github.com/fzaninotto/Faker) library. Pass the `method` of faker that you want to use here as an option. 
 
     `email: { maskStrategy: "faker", options: { method: "safeEmail" }`
@@ -133,6 +141,98 @@ If you are interested what really happens:
 * when all data is copied, *fogger* will recreate indices 
 * refining cleans up database removing (or setting to null) relations that point to excluded or subsetted table rows
 * the last step is to recreate foreign keys 
+
+### ENUM and SET columns (MySQL)
+
+*Fogger* uses Doctrine DBAL 2.x, which has no `ENUM` or `SET` type (native `ENUM` support only arrived in DBAL 4.2, which needs PHP 8.1+). Support is added in two parts:
+
+1. **Reading the source schema** - `config/packages/doctrine.yaml` maps both types to DBAL's `string` type on the `source` and `target` connections:
+
+   ```yaml
+   mapping_types:
+       enum: string
+       set: string
+   ```
+
+   Without this, DBAL throws `Unknown database type enum requested` when it inspects the source schema, and the `fogger:run` and `fogger:finish` commands fail to register.
+
+2. **Keeping the real type on the target** - with the mapping alone, these columns would be created on the target as `VARCHAR(255)`. To avoid that, `SchemaManipulator::copySchemaDroppingIndexesAndForeignKeys()` calls `preserveMysqlEnumAndSetColumns()` for each table. It reads the source's `information_schema.COLUMNS` for `enum`/`set` columns and sets a custom column definition rebuilt from:
+   * `COLUMN_TYPE` (e.g. `enum('new','paid')`), used as MySQL renders it
+   * character set and collation
+   * `NULL` / `NOT NULL`
+   * default value (including expression defaults, MySQL 8.0.13+)
+   * column comment
+
+   This only runs when both source and target are MySQL. In other cases the columns are copied as `VARCHAR(255)`.
+
+Consequences to be aware of:
+
+* masks applied to `ENUM`/`SET` columns must produce values from the allowed list; in strict SQL mode an invalid value makes the insert fail rather than being stored silently
+* the type mappings make DoctrineBundle detect the database platform when a connection is created. To avoid connecting during `cache:clear` (e.g. at image build), the server versions are configured with `SOURCE_SERVER_VERSION` (default `8.4`) and `TARGET_SERVER_VERSION` (default `8.0`). Set these to match your servers - for example the Postgres test setup uses `10`
+
+The behaviour is covered by `features/Run/Data/copyEnumAndSet.feature` (MySQL only, tagged `@mysql`). To run it on its own with full output:
+
+```
+docker-compose -f docker-compose.yml -f docker-compose.override.yml -f docker-compose.test-mysql.yml \
+  run --rm --entrypoint=php app vendor/bin/behat features/Run/Data/copyEnumAndSet.feature --format=pretty -vvv
+```
+
+If DBAL is upgraded to 4.2+, the `ENUM` handling can be replaced by DBAL's native `EnumType`, but `SET` would still need the custom handling.
+
+## Running the tests
+
+The tests run in Docker: Behat scenarios in `features/` (end to end, against real source and target databases) and phpspec specs in `spec/` (unit tests).
+
+### First-time setup
+
+```
+cp docker-compose.override.yml.dist docker-compose.override.yml
+make install
+```
+
+* the Makefile always includes `docker-compose.override.yml`, which is gitignored; the `.dist` copy is an empty template you can add local overrides to
+* the `app` container mounts the checkout over `/app`, which hides the `vendor/` built into the image - `make install` runs `composer install` in the container so `vendor/` exists in your checkout
+
+### Running the full suites
+
+```
+make test-mysql      # source MySQL 8.4, target MySQL 8.0
+make test-postgres   # source and target Postgres (latest)
+make test            # both
+```
+
+Each target starts its databases, runs Behat and then phpspec. If Behat fails, `make` stops there, so phpspec only runs once Behat passes.
+
+* the MySQL test databases (`docker-compose.test-mysql.yml`) enable `mysql_native_password` for the test user and `local_infile` on the target (needed by `LOAD DATA LOCAL INFILE`). These only take effect when the containers are first created; after changing them, recreate the containers:
+
+  ```
+  docker-compose -f docker-compose.yml -f docker-compose.override.yml -f docker-compose.test-mysql.yml \
+    up -d --force-recreate mysql_test_source mysql_test_target
+  ```
+
+* scenarios tagged `@mysql` use MySQL-specific SQL and are excluded from the Postgres run
+* the Postgres compose file sets `SOURCE_SERVER_VERSION`/`TARGET_SERVER_VERSION` so Doctrine doesn't assume the MySQL defaults
+
+### Running part of the suite with full output
+
+With the databases already running (e.g. after `make test-mysql`), one feature file, or one scenario by line number:
+
+```
+docker-compose -f docker-compose.yml -f docker-compose.override.yml -f docker-compose.test-mysql.yml \
+  run --rm --entrypoint=php app vendor/bin/behat features/Run/Data/copyEnumAndSet.feature --format=pretty -vvv
+
+docker-compose -f docker-compose.yml -f docker-compose.override.yml -f docker-compose.test-mysql.yml \
+  run --rm --entrypoint=php app vendor/bin/behat features/Run/Data/copyEnumAndSet.feature:7 --format=pretty -vvv
+```
+
+phpspec, for all specs or one file:
+
+```
+docker-compose -f docker-compose.yml -f docker-compose.override.yml -f docker-compose.test-mysql.yml \
+  run --rm --entrypoint=php app vendor/bin/phpspec run spec/Fogger/Mask/EchoMaskSpec.php --format=pretty -vvv --no-interaction
+```
+
+When a step checking command output fails, the failure message includes the command's full output (Fogger reports errors there, e.g. `There has been an error: ...`). To see the output of a passing command too, add the step `Then print commands output` after it.
 
 ## Contributing
 

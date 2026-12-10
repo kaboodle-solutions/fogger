@@ -74,7 +74,9 @@ class CommandContext implements Context
     public function iShouldSeeInCommandsOutput($text)
     {
         if (false === strpos($this->tester->getDisplay(), $text)) {
-            throw new \Exception('Text not present in command output');
+            throw new \Exception(
+                sprintf("Text not present in command output. Output was:\n%s", $this->tester->getDisplay())
+            );
         }
     }
 
@@ -88,9 +90,10 @@ class CommandContext implements Context
         if ($code !== $this->tester->getStatusCode()) {
             throw new \Exception(
                 sprintf(
-                    'Command exited with %d, %d expected',
+                    "Command exited with %d, %d expected. Output was:\n%s",
                     $this->tester->getStatusCode(),
-                    $code
+                    $code,
+                    $this->tester->getDisplay()
                 )
             );
         }

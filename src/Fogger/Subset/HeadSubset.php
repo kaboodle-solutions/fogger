@@ -21,7 +21,7 @@ class HeadSubset extends AbstratctHeadOrTailSubset
         $this->ensureSortByColumn($table);
 
         return $queryBuilder
-            ->andWhere(sprintf('%s <= ?', $table->getSortBy()))
+            ->andWhere(sprintf('%s <= ?', $queryBuilder->getConnection()->quoteIdentifier($table->getSortBy())))
             ->setParameter(0, $this->findOffsetId($table, false));
     }
 

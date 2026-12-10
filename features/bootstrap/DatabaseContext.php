@@ -1,6 +1,7 @@
 <?php
 
 use Behat\Behat\Context\Context;
+use Behat\Gherkin\Node\PyStringNode;
 use Behat\Gherkin\Node\TableNode;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Schema as Schema;
@@ -219,6 +220,132 @@ class DatabaseContext implements Context
                 continue;
             }
             throw new \Exception('row is not in the table');
+        }
+    }
+
+    /**
+     * @Given the source database executes:
+     * @param PyStringNode $sql
+     * @throws \Doctrine\DBAL\DBALException
+     */
+    public function theSourceDatabaseExecutes(PyStringNode $sql)
+    {
+        // One statement per call: the source connection uses unbuffered queries, which don't mix
+        // well with multi-statement strings. Statements are separated by ";" at the end of a line.
+        foreach (preg_split('/;\s*$/m', $sql->getRaw()) as $statement) {
+            if (trim($statement) !== '') {
+                $this->source->exec($statement);
+            }
+        }
+    }
+
+    /**
+     * @Then the table :tablename in target database should have column definitions:
+     * @param string $tablename
+     * @param TableNode $table
+     * @throws Exception
+     */
+    public function theTableInTargetDatabaseShouldHaveColumnDefinitions(string $tablename, TableNode $table)
+    {
+        foreach ($table->getColumnsHash() as $expected) {
+            $actual = $this->target->fetchAssoc(
+                'SELECT COLUMN_TYPE AS type, IS_NULLABLE AS nullable, COLUMN_DEFAULT AS `default`,
+                        COLLATION_NAME AS collation, COLUMN_COMMENT AS comment
+                   FROM information_schema.COLUMNS
+                  WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?',
+                [$tablename, $expected['name']]
+            );
+            if ($actual === false) {
+                throw new \Exception(sprintf('Column %s.%s not found', $tablename, $expected['name']));
+            }
+            unset($expected['name']);
+            foreach ($expected as $key => $value) {
+                if ($value !== '*' && (string)$actual[$key] !== $value) {
+                    throw new \Exception(sprintf(
+                        'Column %s: expected %s to be "%s", got "%s"',
+                        $tablename,
+                        $key,
+                        $value,
+                        (string)$actual[$key]
+                    ));
+                }
+            }
+        }
+    }
+
+    /**
+     * Compares by type and columns, not index names, because names are generated and differ
+     * between platforms (e.g. MySQL's "PRIMARY" vs Postgres's "<table>_pkey").
+     *
+     * @Then the table :tablename in target database should have indexes:
+     * @param string $tablename
+     * @param TableNode $table
+     * @throws Exception
+     */
+    public function theTableInTargetDatabaseShouldHaveIndexes(string $tablename, TableNode $table)
+    {
+        $describe = function (string $type, array $columns): string {
+            return sprintf('%s(%s)', $type, implode(', ', array_map('strtolower', $columns)));
+        };
+
+        $expected = [];
+        foreach ($table->getColumnsHash() as $row) {
+            $expected[] = $describe($row['type'], array_map('trim', explode(',', $row['columns'])));
+        }
+
+        $actual = [];
+        foreach ($this->target->getSchemaManager()->listTableIndexes($tablename) as $index) {
+            $type = $index->isPrimary() ? 'primary' : ($index->isUnique() ? 'unique' : 'index');
+            $actual[] = $describe($type, $index->getColumns());
+        }
+
+        sort($expected);
+        sort($actual);
+        if ($expected !== $actual) {
+            throw new \Exception(sprintf(
+                "Indexes on %s differ.\nExpected: %s\nActual:   %s",
+                $tablename,
+                implode(', ', $expected) ?: '(none)',
+                implode(', ', $actual) ?: '(none)'
+            ));
+        }
+    }
+
+    /**
+     * @Then the table :tablename in target database should have no indexes
+     * @param string $tablename
+     * @throws Exception
+     */
+    public function theTableInTargetDatabaseShouldHaveNoIndexes(string $tablename)
+    {
+        $indexes = $this->target->getSchemaManager()->listTableIndexes($tablename);
+        if ($indexes) {
+            throw new \Exception(sprintf(
+                'Table %s should have no indexes, found: %s',
+                $tablename,
+                implode(', ', array_map(function ($index) {
+                    return $index->getName();
+                }, $indexes))
+            ));
+        }
+    }
+
+    /**
+     * @Then the table :tablename in target database should have auto increment :expected
+     * @param string $tablename
+     * @param int $expected
+     * @throws Exception
+     */
+    public function theTableInTargetDatabaseShouldHaveAutoIncrement(string $tablename, int $expected)
+    {
+        // MySQL 8.0+ caches information_schema statistics; ask for live values.
+        $this->target->exec('SET SESSION information_schema_stats_expiry = 0');
+        $actual = (int)$this->target->fetchColumn(
+            'SELECT AUTO_INCREMENT FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?',
+            [$tablename]
+        );
+        if ($actual !== $expected) {
+            throw new \Exception(sprintf('Table %s has AUTO_INCREMENT %d, %d expected', $tablename, $actual, $expected));
         }
     }
 

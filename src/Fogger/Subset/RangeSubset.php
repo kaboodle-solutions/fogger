@@ -29,8 +29,8 @@ class RangeSubset extends AbstractSubset
         $this->ensureValidOptions($options = $table->getSubset()->getOptions());
 
         return $queryBuilder
-            ->where(sprintf('%s >= ?', $options['column']))
-            ->andWhere(sprintf('%s <= ?', $options['column']))
+            ->where(sprintf('%s >= ?', $queryBuilder->getConnection()->quoteIdentifier($options['column'])))
+            ->andWhere(sprintf('%s <= ?', $queryBuilder->getConnection()->quoteIdentifier($options['column'])))
             ->setParameter(0, $options['from'])
             ->setParameter(1, $options['to']);
     }

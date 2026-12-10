@@ -16,3 +16,5 @@ services:
     environment:
       SOURCE_DATABASE_URL: postgresql://user:pass@postgres_test_source:5432/source
       TARGET_DATABASE_URL: postgresql://user:pass@postgres_test_target:5432/target
+      SOURCE_SERVER_VERSION: '10'
+      TARGET_SERVER_VERSION: '10'
